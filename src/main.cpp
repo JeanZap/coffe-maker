@@ -1,13 +1,13 @@
-// Firmware da cafeteira: ESP32 + Alexa (Espalexa, emula uma lâmpada Hue na rede local).
+// Coffee maker firmware: ESP32 + Alexa (Espalexa emulates a Hue bulb on the local network).
 //
-// Sequência ao receber "Alexa, ligar cafeteira":
-//   1. pulsa o botão de LIGAR
-//   2. espera N minutos (configurável) para a máquina aquecer
-//   3. pulsa o botão de CAFÉ
-//   4. informa à Alexa que o dispositivo voltou a "desligado", pronto para a próxima vez
+// Sequence on "Alexa, turn on coffee maker":
+//   1. pulse the POWER button
+//   2. wait N minutes (configurable) for the machine to heat up
+//   3. pulse the BREW button
+//   4. report "off" back to Alexa, ready for next time
 //
-// "Alexa, desligar cafeteira" durante a espera cancela a sequência e pulsa o botão
-// de ligar outra vez (para desligar a máquina que acabou de ser ligada).
+// "Alexa, turn off coffee maker" while waiting cancels the sequence and pulses
+// POWER again (to turn off the machine that was just turned on).
 
 #include <Arduino.h>
 #include <WiFi.h>
@@ -20,11 +20,11 @@
 #if __has_include("secrets.h")
 #include "secrets.h"
 #else
-#error "Crie include/secrets.h a partir de include/secrets.example.h"
+#error "Create include/secrets.h from include/secrets.example.h"
 #endif
 
 // ---------------------------------------------------------------------------
-// Estado
+// State
 // ---------------------------------------------------------------------------
 
 enum class State { Idle, Warming, Brewing };
@@ -35,7 +35,7 @@ static uint32_t stateStartedAt = 0;
 static uint16_t warmupMinutes = DEFAULT_WARMUP_MINUTES;
 static uint16_t pulseMs = DEFAULT_PULSE_MS;
 
-// Pulso não bloqueante: um pino fica ativo até pulseEndsAt.
+// Non-blocking pulse: one pin stays active until pulseEndsAt.
 static int pulsePin = -1;
 static uint32_t pulseEndsAt = 0;
 
@@ -46,9 +46,9 @@ static Preferences prefs;
 
 static const char *stateName(State s) {
   switch (s) {
-    case State::Idle:    return "parada";
-    case State::Warming: return "aquecendo";
-    case State::Brewing: return "fazendo café";
+    case State::Idle:    return "idle";
+    case State::Warming: return "warming up";
+    case State::Brewing: return "brewing";
   }
   return "?";
 }
@@ -63,13 +63,13 @@ static void releaseAll() {
   pulsePin = -1;
 }
 
-// Inicia um pulso. Nunca aperta os dois botões ao mesmo tempo.
+// Starts a pulse. Never presses both buttons at once.
 static void startPulse(int pin) {
   releaseAll();
   setButton(pin, true);
   pulsePin = pin;
   pulseEndsAt = millis() + pulseMs;
-  Serial.printf("[pulso] GPIO %d por %u ms\n", pin, pulseMs);
+  Serial.printf("[pulse] GPIO %d for %u ms\n", pin, pulseMs);
 }
 
 static void servicePulse() {
@@ -87,16 +87,16 @@ static void enterState(State s) {
   state = s;
   stateStartedAt = millis();
   digitalWrite(PIN_STATUS_LED, s == State::Idle ? LOW : HIGH);
-  Serial.printf("[estado] %s\n", stateName(s));
+  Serial.printf("[state] %s\n", stateName(s));
 }
 
 // ---------------------------------------------------------------------------
-// Sequência
+// Sequence
 // ---------------------------------------------------------------------------
 
 static void startSequence() {
   if (state != State::Idle) {
-    Serial.println("[seq] já em andamento, ignorando");
+    Serial.println("[seq] already running, ignoring");
     return;
   }
   startPulse(PIN_POWER_BUTTON);
@@ -112,7 +112,7 @@ static void cancelSequence(bool turnMachineOff) {
   } else {
     releaseAll();
   }
-  Serial.println("[seq] cancelada");
+  Serial.println("[seq] cancelled");
 }
 
 static void serviceSequence() {
@@ -127,7 +127,7 @@ static void serviceSequence() {
       }
       break;
     case State::Brewing:
-      // Espera o pulso do café terminar e volta ao repouso.
+      // Wait for the brew pulse to finish, then go back to idle.
       if (pulsePin < 0) {
         enterState(State::Idle);
         reportToAlexa(false);
@@ -149,7 +149,7 @@ static uint32_t secondsRemaining() {
 
 static void onAlexa(EspalexaDevice *device) {
   bool on = device->getState();
-  Serial.printf("[alexa] %s\n", on ? "ligar" : "desligar");
+  Serial.printf("[alexa] %s\n", on ? "turn on" : "turn off");
   if (on) {
     startSequence();
   } else {
@@ -158,18 +158,18 @@ static void onAlexa(EspalexaDevice *device) {
 }
 
 // ---------------------------------------------------------------------------
-// Página web: status, configuração e testes
+// Web page: status, settings and hardware tests
 // ---------------------------------------------------------------------------
 
 static void loadSettings() {
-  prefs.begin("cafeteira", true);
+  prefs.begin("coffeemaker", true);
   warmupMinutes = prefs.getUShort("warmup", DEFAULT_WARMUP_MINUTES);
   pulseMs = prefs.getUShort("pulse", DEFAULT_PULSE_MS);
   prefs.end();
 }
 
 static void saveSettings() {
-  prefs.begin("cafeteira", false);
+  prefs.begin("coffeemaker", false);
   prefs.putUShort("warmup", warmupMinutes);
   prefs.putUShort("pulse", pulseMs);
   prefs.end();
@@ -183,32 +183,32 @@ static void redirectHome() {
 static void handleRoot() {
   String html;
   html.reserve(2048);
-  html += F("<!DOCTYPE html><html lang='pt-BR'><head><meta charset='utf-8'>"
+  html += F("<!DOCTYPE html><html lang='en'><head><meta charset='utf-8'>"
             "<meta name='viewport' content='width=device-width,initial-scale=1'>"
-            "<title>Cafeteira</title><style>"
+            "<title>Coffee Maker</title><style>"
             "body{font-family:sans-serif;max-width:420px;margin:2em auto;padding:0 1em}"
             "button,input{font-size:1em;padding:.4em}form{margin:.6em 0}"
-            "</style></head><body><h1>Cafeteira</h1>");
-  html += "<p>Estado: <b>";
+            "</style></head><body><h1>Coffee Maker</h1>");
+  html += "<p>State: <b>";
   html += stateName(state);
   html += "</b>";
   if (state == State::Warming) {
     uint32_t s = secondsRemaining();
-    html += " (café em " + String(s / 60) + "min " + String(s % 60) + "s)";
+    html += " (brewing in " + String(s / 60) + "m " + String(s % 60) + "s)";
     html += "<meta http-equiv='refresh' content='5'>";
   }
   html += F("</p>"
-            "<form method='post' action='/start'><button>Ligar e fazer café</button></form>"
-            "<form method='post' action='/cancel'><button>Cancelar (e desligar)</button></form>"
-            "<h2>Configuração</h2><form method='post' action='/config'>"
-            "<label>Espera após ligar (min): <input type='number' name='warmup' min='0' max='");
+            "<form method='post' action='/start'><button>Turn on and brew</button></form>"
+            "<form method='post' action='/cancel'><button>Cancel (and turn off)</button></form>"
+            "<h2>Settings</h2><form method='post' action='/config'>"
+            "<label>Wait after power on (min): <input type='number' name='warmup' min='0' max='");
   html += String(MAX_WARMUP_MINUTES) + "' value='" + String(warmupMinutes) + "'></label><br>";
-  html += "<label>Duração do aperto (ms): <input type='number' name='pulse' min='" +
+  html += "<label>Button press length (ms): <input type='number' name='pulse' min='" +
           String(MIN_PULSE_MS) + "' max='" + String(MAX_PULSE_MS) + "' value='" +
-          String(pulseMs) + "'></label><br><button>Salvar</button></form>";
-  html += F("<h2>Teste de hardware</h2>"
-            "<form method='post' action='/press?b=power'><button>Apertar LIGAR</button></form>"
-            "<form method='post' action='/press?b=coffee'><button>Apertar CAFÉ</button></form>"
+          String(pulseMs) + "'></label><br><button>Save</button></form>";
+  html += F("<h2>Hardware test</h2>"
+            "<form method='post' action='/press?b=power'><button>Press POWER</button></form>"
+            "<form method='post' action='/press?b=coffee'><button>Press BREW</button></form>"
             "</body></html>");
   server.send(200, "text/html; charset=utf-8", html);
 }
@@ -223,13 +223,13 @@ static void handleConfig() {
     pulseMs = (uint16_t)constrain(v, (long)MIN_PULSE_MS, (long)MAX_PULSE_MS);
   }
   saveSettings();
-  Serial.printf("[config] espera=%u min, pulso=%u ms\n", warmupMinutes, pulseMs);
+  Serial.printf("[config] warmup=%u min, pulse=%u ms\n", warmupMinutes, pulseMs);
   redirectHome();
 }
 
 static void handlePress() {
   if (state != State::Idle) {
-    server.send(409, "text/plain; charset=utf-8", "Sequência em andamento; cancele antes de testar.");
+    server.send(409, "text/plain; charset=utf-8", "Sequence running; cancel it before testing.");
     return;
   }
   String b = server.arg("b");
@@ -253,7 +253,7 @@ static void connectWifi() {
   WiFi.mode(WIFI_STA);
   WiFi.setHostname(HOSTNAME);
   WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
-  Serial.print("[wifi] conectando");
+  Serial.print("[wifi] connecting");
   while (WiFi.status() != WL_CONNECTED) {
     delay(500);
     Serial.print('.');
@@ -262,7 +262,7 @@ static void connectWifi() {
 }
 
 void setup() {
-  // Garante os botões soltos o quanto antes no boot.
+  // Release both buttons as early as possible during boot.
   pinMode(PIN_POWER_BUTTON, OUTPUT);
   pinMode(PIN_COFFEE_BUTTON, OUTPUT);
   pinMode(PIN_STATUS_LED, OUTPUT);
@@ -271,7 +271,7 @@ void setup() {
 
   Serial.begin(115200);
   loadSettings();
-  Serial.printf("[config] espera=%u min, pulso=%u ms\n", warmupMinutes, pulseMs);
+  Serial.printf("[config] warmup=%u min, pulse=%u ms\n", warmupMinutes, pulseMs);
 
   connectWifi();
   WiFi.setAutoReconnect(true);
@@ -291,11 +291,11 @@ void setup() {
 
   alexaDevice = new EspalexaDevice(ALEXA_DEVICE_NAME, onAlexa, EspalexaDeviceType::onoff);
   espalexa.addDevice(alexaDevice);
-  espalexa.begin(&server);  // também chama server.begin()
+  espalexa.begin(&server);  // also calls server.begin()
 }
 
 void loop() {
-  espalexa.loop();  // atende Alexa e a página web
+  espalexa.loop();  // serves Alexa and the web page
   servicePulse();
   serviceSequence();
   delay(1);

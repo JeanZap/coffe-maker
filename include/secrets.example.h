@@ -1,6 +1,6 @@
-// Copie este arquivo para include/secrets.h e preencha com os dados do seu Wi-Fi.
-// include/secrets.h fica fora do git (.gitignore).
+// Copy this file to include/secrets.h and fill in your Wi-Fi credentials.
+// include/secrets.h is ignored by git (.gitignore).
 #pragma once
 
-#define WIFI_SSID     "minha-rede"
-#define WIFI_PASSWORD "minha-senha"
+#define WIFI_SSID     "my-network"
+#define WIFI_PASSWORD "my-password"

@@ -1,26 +1,27 @@
 #pragma once
 
-// ---- Pinos ----
-// Cada pino aciona (via resistor de base) o transistor/optoacoplador que fica
-// em paralelo com o botão correspondente da cafeteira.
-#define PIN_POWER_BUTTON   25   // botão de ligar
-#define PIN_COFFEE_BUTTON  26   // botão de fazer café
-#define PIN_STATUS_LED     2    // LED onboard da maioria das placas ESP32 DevKit
+// ---- Pins ----
+// Each pin drives (through a base resistor) the transistor/optocoupler wired
+// in parallel with the matching button on the coffee maker.
+#define PIN_POWER_BUTTON   25   // power button
+#define PIN_COFFEE_BUTTON  26   // brew button
+#define PIN_STATUS_LED     2    // onboard LED on most ESP32 DevKit boards
 
-// Nível que "aperta" o botão. HIGH para NPN/optoacoplador acionado por nível alto.
+// Level that "presses" the button. HIGH for an NPN/optocoupler driven high.
 #define BUTTON_ACTIVE_LEVEL HIGH
 
-// ---- Valores padrão (podem ser alterados pela página web e ficam salvos) ----
-#define DEFAULT_WARMUP_MINUTES   2      // espera entre ligar e apertar o café
-#define DEFAULT_PULSE_MS         300    // duração do "aperto" de cada botão
+// ---- Defaults (can be changed from the web page and are persisted) ----
+#define DEFAULT_WARMUP_MINUTES   2      // wait between power on and brew
+#define DEFAULT_PULSE_MS         300    // how long each button is "pressed"
 
-// Limites aceitos pela página de configuração
+// Limits accepted by the settings page
 #define MAX_WARMUP_MINUTES       30
 #define MIN_PULSE_MS             50
 #define MAX_PULSE_MS             3000
 
-// Nome do dispositivo na Alexa ("Alexa, ligar cafeteira")
-#define ALEXA_DEVICE_NAME "Cafeteira"
+// Device name as Alexa hears it ("Alexa, turn on coffee maker").
+// If your Alexa is set to Portuguese, use "Cafeteira" instead.
+#define ALEXA_DEVICE_NAME "Coffee Maker"
 
-// Hostname na rede (http://cafeteira.local)
-#define HOSTNAME "cafeteira"
+// Network hostname (http://coffeemaker.local)
+#define HOSTNAME "coffeemaker"
